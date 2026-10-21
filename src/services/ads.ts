@@ -15,7 +15,9 @@ import httpRequest from "@/lib/axios"
 
 export async function createAdProject(payload: CreateAdProjectPayload) {
   const formData = new FormData()
-  formData.append("flowConnectionId", payload.flowConnectionId)
+  formData.append("mediaProvider", payload.mediaProvider || "FLOW")
+  if (payload.flowConnectionId)
+    formData.append("flowConnectionId", payload.flowConnectionId)
   if (payload.brief?.trim()) formData.append("brief", payload.brief)
   formData.append("aspectRatio", payload.aspectRatio)
   formData.append("voiceLanguage", payload.voiceLanguage)
@@ -290,4 +292,19 @@ export async function renderManualGuide(payload: RenderManualGuidePayload) {
     "/ads/prompt-export/manual-guide",
     payload
   ) as unknown as RenderManualGuideResponse
+}
+
+export async function switchMediaProvider(
+  projectId: string,
+  mediaProvider: "FLOW" | "BYTEPLUS"
+) {
+  return httpRequest.patch(`/ads/projects/${projectId}/media-provider`, {
+    mediaProvider,
+  }) as unknown as AdProject
+}
+
+export async function resumeMediaTask(taskId: string) {
+  return httpRequest.post(
+    `/ads/tasks/${taskId}/resume`
+  ) as unknown as AdGenerationTask
 }

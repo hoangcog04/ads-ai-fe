@@ -45,6 +45,7 @@ import { readMutationError } from "./utils"
 
 export function KeyframesSceneList({
   project,
+  generationBlockedReason,
   latestTaskByTarget,
   onReplanScene,
   onGenerateMissingKeyframes,
@@ -55,6 +56,7 @@ export function KeyframesSceneList({
   onGenerateVideo,
 }: {
   project: AdProject
+  generationBlockedReason?: string
   latestTaskByTarget: Map<string, AdGenerationTask>
   onReplanScene: (sceneId: string, instruction: string) => void
   onGenerateMissingKeyframes: () => void
@@ -120,7 +122,12 @@ export function KeyframesSceneList({
           <Button
             size="sm"
             variant="outline"
-            disabled={isBatchingKeyframes || queueableMissingCount === 0}
+            title={generationBlockedReason}
+            disabled={
+              !!generationBlockedReason ||
+              isBatchingKeyframes ||
+              queueableMissingCount === 0
+            }
             onClick={onGenerateMissingKeyframes}
           >
             {isBatchingKeyframes ? (
@@ -133,7 +140,12 @@ export function KeyframesSceneList({
           <Button
             size="sm"
             variant="outline"
-            disabled={isBatchingKeyframes || queueableRegenerateCount === 0}
+            title={generationBlockedReason}
+            disabled={
+              !!generationBlockedReason ||
+              isBatchingKeyframes ||
+              queueableRegenerateCount === 0
+            }
             onClick={() => {
               if (
                 window.confirm(
@@ -158,6 +170,7 @@ export function KeyframesSceneList({
         <KeyframeSceneCard
           key={scene.id}
           scene={scene}
+          generationBlockedReason={generationBlockedReason}
           productReferences={project.assets.filter(
             (asset) => asset.type === "PRODUCT"
           )}
@@ -174,6 +187,7 @@ export function KeyframesSceneList({
 
 function KeyframeSceneCard({
   scene,
+  generationBlockedReason,
   productReferences,
   overlayEnabled,
   latestTaskByTarget,
@@ -182,6 +196,7 @@ function KeyframeSceneCard({
   onGenerateVideo,
 }: {
   scene: AdScene
+  generationBlockedReason?: string
   productReferences: AdAsset[]
   overlayEnabled: boolean
   latestTaskByTarget: Map<string, AdGenerationTask>
@@ -483,6 +498,7 @@ function KeyframeSceneCard({
         <section className="grid content-start gap-3 rounded-md border border-zinc-200 p-3 xl:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
           <KeyframeSlots
             scene={{ ...scene, keyframePromptSlots }}
+            generationBlockedReason={generationBlockedReason}
             productReferences={productReferences}
             latestTaskByTarget={latestTaskByTarget}
             disabled={running}
@@ -558,8 +574,12 @@ function KeyframeSceneCard({
               </div>
               <Button
                 size="sm"
+                title={generationBlockedReason}
                 disabled={
-                  running || durationMutation.isPending || !canGenerateVideo
+                  !!generationBlockedReason ||
+                  running ||
+                  durationMutation.isPending ||
+                  !canGenerateVideo
                 }
                 onClick={() => onGenerateVideo(scene.id)}
               >
@@ -768,11 +788,13 @@ function ActingBeatsEditor({
 
 function KeyframeSlots({
   scene,
+  generationBlockedReason,
   productReferences,
   latestTaskByTarget,
   disabled,
 }: {
   scene: AdScene
+  generationBlockedReason?: string
   productReferences: AdAsset[]
   latestTaskByTarget: Map<string, AdGenerationTask>
   disabled: boolean
@@ -985,6 +1007,7 @@ function KeyframeSlots({
           <KeyframeSlotCard
             key={slot.id}
             slot={slot}
+            generationBlockedReason={generationBlockedReason}
             productReferences={productReferences}
             task={latestTaskByTarget.get(`AdKeyframePromptSlot:${slot.id}`)}
           />
@@ -996,10 +1019,12 @@ function KeyframeSlots({
 
 function KeyframeSlotCard({
   slot,
+  generationBlockedReason,
   productReferences,
   task,
 }: {
   slot: AdKeyframePromptSlot
+  generationBlockedReason?: string
   productReferences: AdAsset[]
   task?: AdGenerationTask
 }) {
@@ -1176,6 +1201,15 @@ function KeyframeSlotCard({
                   : "border-zinc-200"
               }`}
             >
+              <span className="text-[10px] text-zinc-500">
+                {candidate.mediaProvenance?.operation === "upload"
+                  ? "Uploaded"
+                  : candidate.mediaProvenance?.provider === "BYTEPLUS"
+                    ? "Seedream"
+                    : candidate.mediaProvenance?.provider === "FLOW"
+                      ? "Flow"
+                      : "Uploaded / unknown"}
+              </span>
               <MediaPreview
                 src={candidate.imageUrl}
                 alt={`${slot.label} candidate`}
@@ -1218,7 +1252,8 @@ function KeyframeSlotCard({
         <Button
           size="sm"
           variant="outline"
-          disabled={running}
+          title={generationBlockedReason}
+          disabled={!!generationBlockedReason || running}
           onClick={() => generateMutation.mutate()}
         >
           {running ? <Loader2 className="animate-spin" /> : <Camera />}

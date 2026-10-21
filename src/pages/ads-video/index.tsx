@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { ROUTES } from "@/constants"
 import {
   FLOW_CONNECTIONS_QUERY_KEY,
@@ -17,6 +17,7 @@ import {
   useRegenerateAllKeyframesMutation,
   useReplanSceneMutation,
   useRunAdPlanMutation,
+  useSwitchMediaProviderMutation,
   useUpdateAdProjectFlowConnectionMutation,
   useUpdateAdProjectMutation,
   useUploadProductReferencesMutation,
@@ -96,6 +97,7 @@ function AdsVideoPageContent() {
     return map
   }, [project?.tasks])
 
+  const modeMutation = useSwitchMediaProviderMutation(projectId)
   const createMutation = useCreateAdProjectMutation()
   const deleteProjectMutation = useDeleteAdProjectMutation()
   const flowBindingMutation = useUpdateAdProjectFlowConnectionMutation()
@@ -131,43 +133,6 @@ function AdsVideoPageContent() {
   const videoMutation = useGenerateVideoMutation()
   const assembleVideoMutation = useAssembleVideoMutation()
   const replanMutation = useReplanSceneMutation()
-
-  useEffect(() => {
-    if (!project) return
-    const nextCharacter = project.assets.find(
-      (asset) => asset.type === "CHARACTER"
-    )
-    const nextLocation = project.assets.find(
-      (asset) => asset.type === "LOCATION"
-    )
-    const referenceAssets = [
-      ...project.assets.filter((asset) => asset.type === "PRODUCT"),
-      ...(nextCharacter ? [nextCharacter] : []),
-      ...(nextLocation ? [nextLocation] : []),
-    ]
-    const flowKindFor = (asset: AdAsset) =>
-      asset.type === "CHARACTER"
-        ? "CHARACTER_REF"
-        : asset.type === "LOCATION"
-          ? "LOCATION_REF"
-          : "PRODUCT_UPLOAD"
-    const referencesUploaded =
-      referenceAssets.length > 2 &&
-      referenceAssets.every((asset) =>
-        project.flowMedia.some(
-          (media) =>
-            media.assetId === asset.id &&
-            media.kind === flowKindFor(asset) &&
-            (media.status === "UPLOADED" || media.status === "DOWNLOADED")
-        )
-      )
-    if (
-      (workspaceStage === "keyframes" || workspaceStage === "videos") &&
-      !referencesUploaded
-    ) {
-      setWorkspaceStage("references", true)
-    }
-  }, [project, setWorkspaceStage, workspaceStage])
 
   if (!projectId) {
     return (
@@ -252,7 +217,7 @@ function AdsVideoPageContent() {
       : asset.type === "LOCATION"
         ? "LOCATION_REF"
         : "PRODUCT_UPLOAD"
-  const hasUploadedReferenceSet =
+  const legacyUploadedReferenceSet =
     hasReadyReferences &&
     productRefs.length > 0 &&
     referenceAssets.every((asset) =>
@@ -263,6 +228,15 @@ function AdsVideoPageContent() {
           (media.status === "UPLOADED" || media.status === "DOWNLOADED")
       )
     )
+  const hasUploadedReferenceSet =
+    project.mediaReadiness?.referenceSetReady ?? legacyUploadedReferenceSet
+  const isSeedance = project.mediaProvider === "BYTEPLUS"
+  const generationBlockedReason = hasUploadedReferenceSet
+    ? undefined
+    : project.mediaReadiness?.blockingReason ||
+      (isSeedance
+        ? "Prepare local reference images before generating."
+        : "Prepare and upload current references to Flow before generating.")
   const referencesBusy =
     isAdTaskRunning(
       latestTaskByTarget.get(`AdProjectProductRefs:${project.id}`)
@@ -392,6 +366,44 @@ function AdsVideoPageContent() {
           </div>
         </header>
 
+        <section className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white p-3 text-sm">
+          <label className="flex items-center gap-2 font-medium">
+            Generation mode
+            <select
+              className="h-9 rounded-md border border-zinc-300 px-2"
+              value={project.mediaProvider || "FLOW"}
+              disabled={modeMutation.isPending || project.mediaBusy}
+              onChange={(event) =>
+                modeMutation.mutate(event.target.value as "FLOW" | "BYTEPLUS")
+              }
+            >
+              <option value="FLOW">Flow</option>
+              <option value="BYTEPLUS" disabled={!project.bytePlusConfigured}>
+                Seedance
+              </option>
+            </select>
+          </label>
+          <span className="text-xs text-zinc-500">
+            Applies to new generations. Plan, candidates and selected images are
+            retained.
+          </span>
+          {generationBlockedReason && (
+            <span className="text-xs text-amber-700">
+              {generationBlockedReason}
+            </span>
+          )}
+          {isSeedance && (
+            <span className="text-xs text-zinc-500">
+              Portrait references must meet BytePlus requirements; imported or
+              edited faces may be rejected.
+            </span>
+          )}
+          {modeMutation.error && (
+            <span className="text-xs text-red-700">
+              {readMutationError(modeMutation.error)}
+            </span>
+          )}
+        </section>
         <StageTabs
           stage={workspaceStage}
           project={project}
@@ -462,7 +474,9 @@ function AdsVideoPageContent() {
           <section className="grid gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3 shadow-sm">
               <p className="text-sm text-zinc-600">
-                Upload complete reference set to Flow, then continue manually.
+                {isSeedance
+                  ? "References are sent directly to Seedance generation. No Flow upload is needed."
+                  : "Upload complete reference set to Flow, then continue manually."}
               </p>
               <Button
                 disabled={!canAdvanceToKeyframes}
@@ -480,7 +494,10 @@ function AdsVideoPageContent() {
                   `AdProjectProductRefs:${project.id}`
                 )}
                 isSubmitting={productRefUploadMutation.isPending}
-                canUpload={hasReadyReferences && productRefs.length > 0}
+                showFlowUpload={!isSeedance}
+                canUpload={
+                  !isSeedance && hasReadyReferences && productRefs.length > 0
+                }
                 onUpload={() => productRefUploadMutation.mutate(project.id)}
               />
               <ReferenceCard
@@ -520,6 +537,7 @@ function AdsVideoPageContent() {
         {workspaceStage === "keyframes" && (
           <KeyframesSceneList
             project={project}
+            generationBlockedReason={generationBlockedReason}
             latestTaskByTarget={latestTaskByTarget}
             onReplanScene={(sceneId, instruction) =>
               replanMutation.mutate({ sceneId, instruction })
@@ -549,6 +567,7 @@ function AdsVideoPageContent() {
         {workspaceStage === "videos" && (
           <VideosSceneList
             project={project}
+            generationBlockedReason={generationBlockedReason}
             latestTaskByTarget={latestTaskByTarget}
             onGenerateVideo={(sceneId) => videoMutation.mutate(sceneId)}
             onAssembleVideo={() => assembleVideoMutation.mutate(project.id)}

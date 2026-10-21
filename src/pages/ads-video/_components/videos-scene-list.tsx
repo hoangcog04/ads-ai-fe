@@ -16,12 +16,14 @@ import { readMutationError } from "./utils"
 
 export function VideosSceneList({
   project,
+  generationBlockedReason,
   latestTaskByTarget,
   onGenerateVideo,
   onAssembleVideo,
   isAssemblingVideo,
 }: {
   project: AdProject
+  generationBlockedReason?: string
   latestTaskByTarget: Map<string, AdGenerationTask>
   onGenerateVideo: (sceneId: string) => void
   onAssembleVideo: () => void
@@ -50,6 +52,7 @@ export function VideosSceneList({
             <VideoSceneCard
               key={scene.id}
               scene={scene}
+              generationBlockedReason={generationBlockedReason}
               sceneTask={latestTaskByTarget.get(`AdScene:${scene.id}`)}
               onGenerateVideo={onGenerateVideo}
             />
@@ -123,10 +126,12 @@ function FinalVideoPanel({
 
 function VideoSceneCard({
   scene,
+  generationBlockedReason,
   sceneTask,
   onGenerateVideo,
 }: {
   scene: AdScene
+  generationBlockedReason?: string
   sceneTask?: AdGenerationTask
   onGenerateVideo: (sceneId: string) => void
 }) {
@@ -275,8 +280,12 @@ function VideoSceneCard({
             </div>
             <Button
               size="sm"
+              title={generationBlockedReason}
               disabled={
-                running || durationMutation.isPending || !canGenerateVideo
+                !!generationBlockedReason ||
+                running ||
+                durationMutation.isPending ||
+                !canGenerateVideo
               }
               onClick={() => onGenerateVideo(scene.id)}
             >

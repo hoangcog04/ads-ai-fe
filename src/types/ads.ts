@@ -7,6 +7,14 @@ export type AdTaskStatus =
 
 export type AdAssetType = "PRODUCT" | "CHARACTER" | "LOCATION"
 
+export type MediaProvider = "FLOW" | "BYTEPLUS"
+export type MediaProvenance = {
+  provider?: string
+  model?: string
+  operation?: string
+  generatedAt?: string
+}
+
 export type AdAsset = {
   id: string
   type: AdAssetType
@@ -19,6 +27,7 @@ export type AdAsset = {
   imagePrompt?: string | null
   consistencyPrompt?: string | null
   imageUrl?: string | null
+  mediaProvenance?: MediaProvenance | null
   candidateImages?: string[] | null
   status: "PENDING" | "READY" | "FAILED"
 }
@@ -44,6 +53,7 @@ export type AdActingBeat = {
 export type AdKeyframeCandidate = {
   id: string
   slotId: string
+  mediaProvenance?: MediaProvenance | null
   storageKey: string
   imageUrl: string
   mimeType?: string | null
@@ -110,6 +120,9 @@ export type AdScene = {
 }
 
 export type AdGenerationTask = {
+  mediaProvider?: MediaProvider | null
+  providerModelId?: string | null
+  resumable?: boolean
   id: string
   projectId: string
   assetId?: string | null
@@ -153,6 +166,15 @@ export type AdFlowMedia = {
 }
 
 export type AdProject = {
+  mediaProvider: MediaProvider
+  mediaBusy?: boolean
+  bytePlusConfigured?: boolean
+  mediaReadiness?: {
+    referenceSetReady: boolean
+    requiresFlowConnection: boolean
+    requiresReferenceUpload: boolean
+    blockingReason?: string | null
+  }
   id: string
   title?: string | null
   brief: string
@@ -201,7 +223,8 @@ export type AdProjectListItem = {
 }
 
 export type CreateAdProjectPayload = {
-  flowConnectionId: string
+  mediaProvider?: MediaProvider
+  flowConnectionId?: string
   brief?: string
   title?: string
   productContext?: string

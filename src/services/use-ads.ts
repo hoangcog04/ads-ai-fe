@@ -14,8 +14,10 @@ import {
   listAdProjects,
   regenerateAllKeyframes,
   replanScene,
+  resumeMediaTask,
   runAdPlan,
   selectKeyframeSlotCandidate,
+  switchMediaProvider,
   updateAdProject,
   updateAdProjectFlowConnection,
   updateKeyframePromptSlot,
@@ -57,7 +59,10 @@ export function useAdProjectQuery(projectId?: string) {
     queryFn: () => getAdProject(projectId!),
     enabled: !!projectId,
     refetchInterval: (query) =>
-      (query.state.data?.tasks ?? []).some(isAdTaskRunning) ? 2500 : false,
+      query.state.data?.mediaBusy ||
+      (query.state.data?.tasks ?? []).some(isAdTaskRunning)
+        ? 2500
+        : false,
   })
 }
 
@@ -433,6 +438,29 @@ export function useSelectKeyframeSlotCandidateMutation(slotId: string) {
       selectKeyframeSlotCandidate(slotId, candidateId),
     onSuccess: (project) => {
       queryClient.setQueryData(adsKeys.project(project.id), project)
+    },
+  })
+}
+
+export function useSwitchMediaProviderMutation(projectId?: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (provider: "FLOW" | "BYTEPLUS") =>
+      switchMediaProvider(projectId!, provider),
+    onSuccess: (project) => {
+      queryClient.setQueryData(adsKeys.project(project.id), project)
+    },
+  })
+}
+
+export function useResumeMediaTaskMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: resumeMediaTask,
+    onSuccess: (task) => {
+      void queryClient.invalidateQueries({
+        queryKey: adsKeys.project(task.projectId),
+      })
     },
   })
 }

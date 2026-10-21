@@ -1,4 +1,4 @@
-import { isAdTaskRunning } from "@/services/use-ads"
+import { isAdTaskRunning, useResumeMediaTaskMutation } from "@/services/use-ads"
 import { Copy } from "lucide-react"
 
 import type { AdGenerationTask } from "@/types/ads"
@@ -6,6 +6,7 @@ import { useCopyFeedback } from "@/hooks/use-copy-feedback"
 
 export function TaskBadge({ task }: { task: AdGenerationTask }) {
   const { copied: copiedJobId, copy } = useCopyFeedback()
+  const resumeMutation = useResumeMediaTaskMutation()
   const colors =
     task.status === "FAILED"
       ? "bg-red-50 text-red-700"
@@ -14,6 +15,34 @@ export function TaskBadge({ task }: { task: AdGenerationTask }) {
         : "bg-blue-50 text-blue-700"
   return (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
+      {task.mediaProvider && (
+        <span className="text-xs text-zinc-500">
+          {task.mediaProvider === "BYTEPLUS" ? "Seedance" : "Flow"}
+        </span>
+      )}
+      {task.resumable && (
+        <button
+          type="button"
+          className="rounded border px-2 py-1 text-xs"
+          disabled={resumeMutation.isPending}
+          onClick={() => resumeMutation.mutate(task.id)}
+        >
+          Resume
+        </button>
+      )}
+      {resumeMutation.error && (
+        <span className="text-xs text-red-700">
+          Could not resume. Refresh and check the latest task.
+        </span>
+      )}
+      {task.status === "FAILED" && task.errorMessage && (
+        <span
+          className="max-w-sm text-xs text-red-700"
+          title={task.errorMessage}
+        >
+          {task.errorMessage}
+        </span>
+      )}
       {task.status != "FAILED" && (
         <span
           className={`inline-flex h-9 items-center rounded-md px-2 text-xs font-medium ${colors}`}

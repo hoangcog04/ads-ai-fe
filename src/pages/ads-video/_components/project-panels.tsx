@@ -137,7 +137,8 @@ export function BriefPanel({
   flowConnections: FlowConnection[]
   onManageFlowAccounts: () => void
   onCreate: (payload: {
-    flowConnectionId: string
+    mediaProvider?: "FLOW" | "BYTEPLUS"
+    flowConnectionId?: string
     brief?: string
     title?: string
     productContext?: string
@@ -170,6 +171,9 @@ export function BriefPanel({
   const [overlayEnabled, setOverlayEnabled] = useState(false)
   const [productRefs, setProductRefs] = useState<ProductImageDraft[]>([])
   const [flowConnectionId, setFlowConnectionId] = useState("")
+  const [mediaProvider, setMediaProvider] = useState<"FLOW" | "BYTEPLUS">(
+    "FLOW"
+  )
   const productRefsRef = useRef<ProductImageDraft[]>([])
   const connectedFlowConnections = useMemo(
     () =>
@@ -241,7 +245,11 @@ export function BriefPanel({
       className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm"
       onSubmit={(event) => {
         event.preventDefault()
-        if (productRefs.length === 0 || !flowConnectionId) return
+        if (
+          productRefs.length === 0 ||
+          (mediaProvider === "FLOW" && !flowConnectionId)
+        )
+          return
         const productReferencesMeta = productRefs.map((ref) => ({
           name: ref.name,
           kind: ref.kind,
@@ -250,7 +258,9 @@ export function BriefPanel({
         const [durationRangeMinSec, durationRangeMaxSec] =
           splitDurationRange(durationRange)
         onCreate({
-          flowConnectionId,
+          mediaProvider,
+          flowConnectionId:
+            mediaProvider === "FLOW" ? flowConnectionId : undefined,
           brief,
           title,
           productContext: buildProductContext(productReferencesMeta),
@@ -272,15 +282,31 @@ export function BriefPanel({
         <Film className="size-5" />
         <h1 className="text-lg font-semibold">Ads Video Workspace</h1>
       </div>
+      <label className="grid gap-1 text-sm font-medium">
+        Generation mode
+        <select
+          className="h-10 rounded-md border border-zinc-300 px-3"
+          value={mediaProvider}
+          onChange={(event) =>
+            setMediaProvider(event.target.value as "FLOW" | "BYTEPLUS")
+          }
+        >
+          <option value="FLOW">Flow</option>
+          <option value="BYTEPLUS">Seedance</option>
+        </select>
+      </label>
       <TextField label="Title" value={title} onChange={setTitle} />
 
       <div className="grid gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
         <label className="grid gap-1 text-sm">
-          <span className="font-medium">Google Flow account</span>
+          <span className="font-medium">
+            Google Flow account
+            {mediaProvider === "BYTEPLUS" ? " (optional for Seedance)" : ""}
+          </span>
           <select
             className="h-10 rounded-md border border-zinc-300 bg-white px-3"
             disabled={connectedFlowConnections.length === 0}
-            required
+            required={mediaProvider === "FLOW"}
             value={flowConnectionId}
             onChange={(event) => setFlowConnectionId(event.target.value)}
           >
@@ -478,7 +504,11 @@ export function BriefPanel({
       {error && <p className="text-sm text-red-600">{error}</p>}
       <Button
         className="w-fit"
-        disabled={isSubmitting || productRefs.length === 0 || !flowConnectionId}
+        disabled={
+          isSubmitting ||
+          productRefs.length === 0 ||
+          (mediaProvider === "FLOW" && !flowConnectionId)
+        }
       >
         {isSubmitting ? <Loader2 className="animate-spin" /> : <Upload />}
         Create Project
