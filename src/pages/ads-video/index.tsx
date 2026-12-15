@@ -259,10 +259,17 @@ function AdsVideoPageContent() {
       ].includes(task.type)
   )
   const connectedFlowConnections = (flowConnectionsQuery.data ?? []).filter(
-    (connection) => connection.status === "CONNECTED"
+    (connection) =>
+      connection.status === "CONNECTED" &&
+      (!project.flowProjectId ||
+        !!project.flowConnectionId ||
+        connection.email.trim().toLowerCase() ===
+          project.flowAccountEmail?.trim().toLowerCase())
   )
   const canChangeFlowConnection =
-    !project.flowProjectId && !hasActiveFlowBindingTask
+    (!project.flowProjectId ||
+      (!project.flowConnectionId && !!project.flowAccountEmail)) &&
+    !hasActiveFlowBindingTask
 
   const confirmRebuildPlan = () => {
     if (!hasDownstream) return true
@@ -331,7 +338,11 @@ function AdsVideoPageContent() {
                     })
                   }}
                 >
-                  <option value="">Select Flow account</option>
+                  <option value="">
+                    {project.flowProjectId
+                      ? "Reconnect original Flow account"
+                      : "Select Flow account"}
+                  </option>
                   {connectedFlowConnections.map((connection) => (
                     <option key={connection.id} value={connection.id}>
                       {connection.email}
@@ -343,6 +354,14 @@ function AdsVideoPageContent() {
                   Legacy Flow project needs manual account binding
                 </span>
               ) : null}
+              {project.flowProjectId &&
+                !project.flowConnectionId &&
+                project.flowAccountEmail && (
+                  <span className="text-xs text-amber-700">
+                    Sign in with {project.flowAccountEmail}, then reconnect to
+                    keep using this Flow project.
+                  </span>
+                )}
             </div>
             <FlowLoginControl
               open={flowAccountsOpen}

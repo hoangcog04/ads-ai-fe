@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from "react"
 import {
+  deleteFlow,
   FLOW_CONNECTIONS_QUERY_KEY,
   getFlowConnections,
   loginFlow,
   logoutFlow,
+  openFlowDebugBrowser,
   type FlowConnection,
 } from "@/services/flow-connection"
+import { adsKeys } from "@/services/use-ads"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import {
@@ -16,6 +19,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  Trash2,
   X,
 } from "lucide-react"
 
@@ -74,16 +78,43 @@ export function FlowLoginControl({
     onSuccess: refreshConnections,
     onError: refreshConnections,
   })
+  const debugMutation = useMutation({ mutationFn: openFlowDebugBrowser })
+  const deleteMutation = useMutation({
+    mutationFn: deleteFlow,
+    onSuccess: async (deleted) => {
+      if (retryConnectionId === deleted.id) {
+        setRetryConnectionId(null)
+        setEmail("")
+        setPassword("")
+      }
+      await refreshConnections()
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: adsKeys.project().slice(0, 1),
+        }),
+        queryClient.invalidateQueries({ queryKey: adsKeys.projects }),
+      ])
+    },
+    onError: refreshConnections,
+  })
 
   const busy =
     loginMutation.isPending ||
     logoutMutation.isPending ||
-    connections.some((connection) => connection.status === "CONNECTING")
+    deleteMutation.isPending
+  const isAccountBusy = (connection: FlowConnection) =>
+    (loginMutation.isPending &&
+      connection.email.toLowerCase() === email.trim().toLowerCase()) ||
+    (logoutMutation.isPending && logoutMutation.variables === connection.id) ||
+    (deleteMutation.isPending && deleteMutation.variables === connection.id)
   const retryConnection = connections.find(
     (connection) => connection.id === retryConnectionId
   )
   const mutationError =
-    readFlowError(loginMutation.error) || readFlowError(logoutMutation.error)
+    readFlowError(debugMutation.error) ||
+    readFlowError(deleteMutation.error) ||
+    readFlowError(loginMutation.error) ||
+    readFlowError(logoutMutation.error)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -119,7 +150,7 @@ export function FlowLoginControl({
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4 py-8"
           onMouseDown={(event) =>
-            event.target === event.currentTarget && !busy && setOpen(false)
+            event.target === event.currentTarget && setOpen(false)
           }
         >
           <section
@@ -137,7 +168,6 @@ export function FlowLoginControl({
               </div>
               <Button
                 aria-label="Close Flow accounts"
-                disabled={busy}
                 size="icon"
                 type="button"
                 variant="ghost"
@@ -146,6 +176,42 @@ export function FlowLoginControl({
                 <X />
               </Button>
             </div>
+
+            {import.meta.env.DEV && (
+              <div className="mt-4 grid gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={debugMutation.isPending}
+                  onClick={() => debugMutation.mutate(undefined)}
+                >
+                  {debugMutation.isPending && (
+                    <Loader2 className="animate-spin" />
+                  )}
+                  Open Chrome / CDP
+                </Button>
+                <p className="text-xs text-zinc-600">
+                  Open the app browser for manual debugging. No password
+                  required. Use Chrome / CDP next to an account below to open
+                  its profile.
+                </p>
+                {debugMutation.data && (
+                  <textarea
+                    aria-label="Chrome CDP connection details"
+                    readOnly
+                    rows={4}
+                    className="w-full rounded border bg-white p-2 font-mono text-xs"
+                    value={`CDP: ${debugMutation.data.cdp}\nWebSocket: ${debugMutation.data.webSocket}\nProfile: ${debugMutation.data.profile ?? "Temporary (storage-state mode)"}`}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                )}
+                {debugMutation.error && (
+                  <p role="alert" className="text-xs text-red-600">
+                    {readFlowError(debugMutation.error)}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-4 grid gap-2">
               {connectionsQuery.isLoading && (
@@ -170,12 +236,27 @@ export function FlowLoginControl({
                     )}
                   </div>
                   <div className="flex gap-2">
+                    {import.meta.env.DEV && (
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                        disabled={
+                          debugMutation.isPending || isAccountBusy(connection)
+                        }
+                        onClick={() => debugMutation.mutate(connection.id)}
+                      >
+                        Chrome / CDP
+                      </Button>
+                    )}
                     {connection.status !== "CONNECTED" && (
                       <Button
                         size="sm"
                         type="button"
                         variant="outline"
-                        disabled={busy}
+                        disabled={
+                          loginMutation.isPending || isAccountBusy(connection)
+                        }
                         onClick={() => retry(connection)}
                       >
                         <RefreshCw />
@@ -187,7 +268,9 @@ export function FlowLoginControl({
                         size="sm"
                         type="button"
                         variant="destructive"
-                        disabled={busy}
+                        disabled={
+                          logoutMutation.isPending || isAccountBusy(connection)
+                        }
                         onClick={() => {
                           if (
                             window.confirm(
@@ -201,6 +284,32 @@ export function FlowLoginControl({
                         Logout
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="destructive"
+                      disabled={
+                        deleteMutation.isPending || isAccountBusy(connection)
+                      }
+                      aria-label={`Delete Flow account ${connection.email}`}
+                      onClick={() => {
+                        deleteMutation.reset()
+                        if (
+                          window.confirm(
+                            `Delete ${connection.email} from Flow accounts and clear its local session? This does not delete the Google account.`
+                          )
+                        )
+                          deleteMutation.mutate(connection.id)
+                      }}
+                    >
+                      {deleteMutation.isPending &&
+                      deleteMutation.variables === connection.id ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <Trash2 />
+                      )}
+                      Delete
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -221,7 +330,7 @@ export function FlowLoginControl({
                 <input
                   autoComplete="email"
                   className="h-10 rounded-md border border-zinc-300 px-3 text-sm"
-                  disabled={busy || !!retryConnection}
+                  disabled={loginMutation.isPending || !!retryConnection}
                   required
                   type="email"
                   value={email}
@@ -233,7 +342,7 @@ export function FlowLoginControl({
                 <input
                   autoComplete="current-password"
                   className="h-10 rounded-md border border-zinc-300 px-3 text-sm"
-                  disabled={busy}
+                  disabled={loginMutation.isPending}
                   required
                   type="password"
                   value={password}
@@ -251,7 +360,7 @@ export function FlowLoginControl({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy}
+                    disabled={loginMutation.isPending}
                     onClick={() => {
                       setRetryConnectionId(null)
                       setEmail("")
@@ -262,7 +371,17 @@ export function FlowLoginControl({
                   </Button>
                 )}
                 <Button
-                  disabled={busy || !email.trim() || !password}
+                  disabled={
+                    loginMutation.isPending ||
+                    !email.trim() ||
+                    !password ||
+                    connections.some(
+                      (connection) =>
+                        connection.email.toLowerCase() ===
+                          email.trim().toLowerCase() &&
+                        isAccountBusy(connection)
+                    )
+                  }
                   type="submit"
                 >
                   {loginMutation.isPending ? (

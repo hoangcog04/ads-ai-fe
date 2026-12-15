@@ -23,6 +23,16 @@ export type FlowConnection = {
 
 export const FLOW_CONNECTIONS_QUERY_KEY = ["flow-connections"] as const
 
+export function openFlowDebugBrowser(connectionId?: string) {
+  return httpRequest.post("/flow-connections/dev/browser", {
+    connectionId,
+  }) as unknown as Promise<{
+    cdp: string
+    webSocket: string
+    profile: string | null
+  }>
+}
+
 export function getFlowConnections() {
   return httpRequest.get(
     "/flow-connections"
@@ -40,4 +50,10 @@ export function logoutFlow(flowConnectionId: string) {
   return httpRequest.post(
     `/flow-connections/${flowConnectionId}/logout`
   ) as unknown as Promise<FlowConnection>
+}
+
+export function deleteFlow(flowConnectionId: string) {
+  return httpRequest.delete(
+    `/flow-connections/${flowConnectionId}`
+  ) as unknown as Promise<{ id: string }>
 }
